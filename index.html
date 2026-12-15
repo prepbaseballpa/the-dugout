@@ -619,7 +619,7 @@ document.getElementById("dlg-form").addEventListener("submit",async ev=>{
 
 /* ---------- views ---------- */
 const view=document.getElementById("view");
-function seasons(){const s=new Set(S.events.map(e=>String(e.season||"")).filter(Boolean));s.add("2026");return[...s].sort()}
+function seasons(){const s=new Set(S.events.map(e=>String(e.season||"")).filter(Boolean));s.add("2026");if((S.fc27||[]).length)s.add("2027");return[...s].sort()}
 function selHTML(id,val,list,lab){return `<label class="inline" for="${id}">${esc(lab)}<select id="${id}">${list.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}"${String(val)===String(v)?" selected":""}>${esc(l)}</option>`}).join("")}</select></label>`}
 const addBtn=(col,label)=>`<button class="primary" data-add="${col}"${canWrite&&db?"":" disabled"}>+ ${esc(label)}</button>`;
 function emptyRow(cols,msg,col,label){return `<tr><td colspan="${cols}"><div class="empty">${msg}${col&&db&&canWrite?`<div style="margin-top:10px">${addBtn(col,label)}</div>`:""}</div></td></tr>`}
@@ -701,7 +701,7 @@ async function dupFix(kind){if(!db)return;let ops=[];
   catch(x){alert("Couldn't remove duplicates: "+(x.message||x))}render()}
 
 function vOverview(){
-  const ov=REG_OK(UI.ovRegion||""), ev=seasonEvents(UI.season).filter(e=>regMatch(e.state,ov)), T=totals(ev), KA=S.kpi||{}, ss=String(UI.season), stK=st=>st==="PA"?KA[ss]:KA[ss+"-"+st.toLowerCase()];
+  const ov=REG_OK(UI.ovRegion||""), ev=seasonEvents(UI.season).filter(e=>regMatch(e.state,ov)).concat(String(UI.season)==="2027"?fc27Events().filter(e=>regMatch(e.state,ov)):[]), T=totals(ev), KA=S.kpi||{}, ss=String(UI.season), stK=st=>st==="PA"?KA[ss]:KA[ss+"-"+st.toLowerCase()];
   const K=stK(ov)||{};
   const kpi=(lab,val,sub)=>`<div class="kpi"><div class="lab">${lab}</div><div class="val">${val}</div><div class="sub">${sub||"&nbsp;"}</div></div>`;
   const td=todayISO();
@@ -711,9 +711,9 @@ function vOverview(){
   const budgeted=ev.filter(e=>calc(e).hasBudget);
   const bRows=budgeted.sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(e=>{const c=calc(e);const v=c.actual?c.net-c.bNet:null;
     return `<tr class="click" data-edit="events" data-id="${esc(e.id)}"><td class="name">${esc(e.name)}${sampleChip(e)}<span class="sub">${fmtDate(e.date)}</span></td><td class="num">${money(c.bNet)}</td><td class="num">${c.actual?money(c.net):"—"}</td><td class="num ${v==null?"":v>=0?"var-pos":"var-neg"}">${v==null?"—":(v>=0?"+":"")+money(v)}</td></tr>`}).join("");
-  return kpuPanel()+`<div class="head"><div><h2>${esc(UI.season)} Season KPIs${ov?` <span class="chip acc" style="font-size:.75rem;vertical-align:middle">${esc(REG_NAME(ov))}</span>`:""}</h2><p>${ov?`${esc(REG_NAME(ov))} events only. `:""}Totals from every event with registration data this season, including upcoming events with registrations to date. Canceled events are excluded.</p></div>
+  return kpuPanel()+`<div class="head"><div><h2>${esc(UI.season)} Season KPIs${ov?` <span class="chip acc" style="font-size:.75rem;vertical-align:middle">${esc(REG_NAME(ov))}</span>`:""}</h2><p>${ov?`${esc(REG_NAME(ov))} events only. `:""}${String(UI.season)==="2027"?"2027 includes forecast events not yet linked to actuals, using the 2027 financials upload. ":""}Totals from every event with registration data this season, including upcoming events with registrations to date. Canceled events are excluded.</p></div>
     <div class="toolbar">${selHTML("ov-season",UI.season,seasons(),"Season")}${selHTML("ov-region",ov,REG_OPTS,"Region / state")}<button type="button" data-kpu="open"${canWrite&&db?"":" disabled"}>⬆ Upload actuals CSV</button></div></div>
-  ${dupBanner("ev",dupSets(ev,evDupKey,evKeepScore),REG_NAME(ov)+" "+UI.season)}
+  ${dupBanner("ev",dupSets(ev.filter(e=>!e.fc),evDupKey,evKeepScore),REG_NAME(ov)+" "+UI.season)}
   <div class="kpis">
    ${kpi("Events",num(T.events),`${T.paid} paid · ${T.scout} scout days`)}
    ${kpi("Registrations",num(T.regs),`${T.events?num(T.regs/T.events):0} per event`)}
@@ -740,7 +740,7 @@ function vOverview(){
 
 function vEvents(){
   const evSt=REG_OK(UI.evState||"PA");
-  let list=S.events.filter(e=>(UI.evSeason==="all"||String(e.season)===UI.evSeason)&&regMatch(e.state,evSt));
+  let list=S.events.filter(e=>(UI.evSeason==="all"||String(e.season)===UI.evSeason)&&regMatch(e.state,evSt)).concat(fc27Events().filter(e=>(UI.evSeason==="all"||UI.evSeason==="2027")&&regMatch(e.state,evSt)));
   if(UI.evType)list=list.filter(e=>(e.type||"Other")===UI.evType);
   list.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const mKey=e=>(e.date||"").slice(0,7), mLabel=k=>k?new Date(k+"-15T12:00:00").toLocaleDateString("en-US",{month:"long",year:"numeric"}):"No date";
@@ -752,7 +752,7 @@ function vEvents(){
   const rows=list.map(e=>{const c=calc(e);const dp=c.gross?c.disc/c.gross*100:null;
     let hdr="";if(!selM&&mKey(e)!==lastM){lastM=mKey(e);const ml=list.filter(x=>mKey(x)===lastM&&x.status!=="Canceled"),mt=totals(ml);
       hdr=`<tr class="mhead"><td colspan="13"><b>${esc(mLabel(lastM))}</b><span>${ml.length} event${ml.length===1?"":"s"} · ${num(mt.regs)} reg. · ${money(mt.rev)} net</span></td></tr>`}
-    return hdr+`<tr class="click" data-edit="events" data-id="${esc(e.id)}"><td class="name" style="min-width:220px">${esc(e.name)}${sampleChip(e)}<span class="sub">${esc([e.state,e.venue].filter(Boolean).join(" · "))}</span></td><td style="white-space:nowrap">${fmtDate(e.date)}</td><td>${typeChip(e.type)}</td><td>${statusChip(e.status)}</td>
+    return hdr+`<tr class="click" data-edit="events" data-id="${esc(e.id)}"><td class="name" style="min-width:220px">${esc(e.name)}${sampleChip(e)}${e.fc?' <span class="chip acc">Forecast</span>':""}<span class="sub">${esc([e.state,e.venue].filter(Boolean).join(" · "))}</span></td><td style="white-space:nowrap">${fmtDate(e.date)}</td><td>${typeChip(e.type)}</td><td>${statusChip(e.status)}</td>
     <td class="num">${c.actual?num(c.regs):"—"}${has(e.checkedIn)?`<span class="sub">${num(n(e.checkedIn))} in</span>`:""}</td>
     <td class="num">${c.actual?money(c.gross):"—"}</td><td class="num">${c.disc?money(-c.disc):"—"}${dp!=null&&c.disc?`<span class="sub">${dp.toFixed(1)}%</span>`:""}</td><td class="num">${c.cred?money(-c.cred):"—"}</td>
     <td class="num"><b>${c.actual?money(c.revenue):"—"}</b></td><td class="num">${c.actual&&c.regs?money(c.revenue/c.regs):"—"}</td>
@@ -781,6 +781,66 @@ function fcSum(list){const T={n:list.length,p:0,t:0,ap:0,at:0,lyp:0,lyt:0,lyn:0,
     const ly=fcLY(r);if(ly){const c=calc(ly);T.lyp+=c.regs;T.lyt+=c.gross;T.lyn++}});return T}
 /* ---------- Forecast sheet upload: replaces one state's 2027 forecast with the rows on a dashboard Forecast CSV ---------- */
 const FCU={open:false,file:"",rows:null,home:"",plan:null,msg:"",busy:false};
+/* ---------- 2027 financials: discounts, credits, expenses and unique customers per state. Gross and registrations come from the forecast rows. Shown on Overview for 2027. ---------- */
+const FIN={open:false,file:"",rows:null,plan:null,msg:"",busy:false};
+const finCode=v=>{const x=String(v||"").trim().toLowerCase();return x==="ne"||/new england/.test(x)?"NE":x==="ny"||/new york/.test(x)?"NY":x==="nj"||/new jersey/.test(x)?"NJ":/^(pa|pennsylvania|wv|west virginia)$/.test(x)?"PA":""};
+function finPlan(){
+  const R=FIN.rows||[],M=v=>{const x=parseFloat(String(v||"").replace(/[$,\s]/g,""));return isFinite(x)?x:null};
+  const hi=R.findIndex(r=>/^state$/i.test(String(r[0]||"").trim()));
+  if(hi<0)return{err:"No header row found. The first column must be State."};
+  const head=R[hi].map(h=>String(h||"").toLowerCase().replace(/[^a-z]/g,""));
+  const col=k=>head.indexOf(k);
+  const cD=col("discounts"),cC=col("credits"),cE=col("expenses"),cU=col("uniquecustomers");
+  if(cD<0&&cC<0&&cE<0&&cU<0)return{err:"No financial columns found. Use Discounts, Credits, Expenses and Unique customers."};
+  const rows=[];
+  R.slice(hi+1).forEach(r=>{const H=finCode(r[0]);if(!H)return;
+    rows.push({H,disc:cD<0?null:M(r[cD]),cred:cC<0?null:M(r[cC]),exp:cE<0?null:M(r[cE]),uniq:cU<0?null:M(r[cU])})});
+  if(!rows.length)return{err:"No rows matched PA, NY, NJ or New England. WV rows belong under PA."};
+  return{rows};
+}
+function fin27Spread(H){
+  const K=(S.kpi||{})["2027"+(H==="PA"?"":"-"+H.toLowerCase())]||{};
+  const rows=fcRows().filter(r=>!r.eventId&&finState(r.state)===H);
+  const tot=rows.reduce((a,r)=>a+fcTotal(r),0), out={};
+  rows.forEach(r=>{const sh=tot?fcTotal(r)/tot:(rows.length?1/rows.length:0);out[r.id]={disc:n(K.forecastDiscounts)*sh,cred:n(K.forecastCredits)*sh,exp:n(K.forecastExpenses)*sh}});
+  return out;
+}
+/* Unlinked 2027 forecast rows as event-like rows, so Events, Overview and Forecast totals all use the same numbers */
+function fc27Events(){
+  const out=[];
+  ["PA","NY","NJ","NE"].forEach(H=>{const sp=fin27Spread(H);
+    fcRows().filter(r=>!r.eventId&&finState(r.state)===H).forEach(r=>{const s=sp[r.id]||{disc:0,cred:0,exp:0},g=fcTotal(r);
+      out.push({id:"fc:"+r.id,fc:true,name:r.name,date:r.date||"",state:r.state,season:2027,type:/scout/i.test(String(r.brand||""))?"Scout Day":"Showcase / ID",status:"Planned",actualPlayers:n(r.players),grossRevenue:g,discounts:s.disc,credits:s.cred,netRevenue:g-s.disc-s.cred,expVenue:s.exp})})});
+  return out;
+}
+async function finSave(){
+  const P=FIN.plan;if(!P||P.err||!db)return;FIN.busy=true;render();const now=new Date().toISOString(),src=`2027 financials (${FIN.file})`;
+  try{
+    for(const x of P.rows){
+      const d={season:2027,state:x.H,source:src,updatedAt:now};
+      if(x.disc!=null)d.forecastDiscounts=Math.abs(x.disc);
+      if(x.cred!=null)d.forecastCredits=Math.abs(x.cred);
+      if(x.exp!=null)d.forecastExpenses=Math.abs(x.exp);
+      if(x.uniq!=null)d.uniqueCustomers=x.uniq;
+      await db.collection("settings").doc("kpi-2027"+(x.H==="PA"?"":"-"+x.H.toLowerCase())).set(d,{merge:true});
+    }
+    FIN.msg=`Saved 2027 financials for ${P.rows.map(x=>REG_NAME(x.H)).join(", ")}. Overview now shows them for 2027.`;FIN.plan=null;FIN.rows=null;UI.season="2027";UI.ovRegion=P.rows[0].H;saveUI();
+  }catch(x){FIN.msg="Couldn't save: "+(x.message||x)}
+  FIN.busy=false;render();
+}
+function finPanel(){
+  if(!FIN.open)return`<div class="toolbar" style="margin-bottom:12px"><button type="button" data-fin="open"${canWrite&&db?"":" disabled"}>⬆ Upload 2027 financials</button></div>`;
+  const P=FIN.plan;let prev="";
+  if(P&&P.err)prev=`<p class="err-msg">${esc(P.err)}</p>`;
+  else if(P){const fm=v=>v==null?"no change":money(v);
+    prev=`<div class="sec-gap"><p style="margin:0 0 8px"><b>Ready to save:</b></p><ul class="fc-list">${P.rows.map(x=>{const g=fcRows().filter(q=>regMatch(q.state,x.H)).reduce((a,q)=>a+fcTotal(q),0);const net=g-(x.disc||0)-(x.cred||0);
+      return `<li>${esc(REG_NAME(x.H))}: forecast gross ${money(g)} · discounts ${fm(x.disc)} · credits ${fm(x.cred)} · expenses ${fm(x.exp)} · unique customers ${x.uniq==null?"no change":num(x.uniq)} · net revenue ${money(net)}</li>`}).join("")}</ul>
+    <button class="primary" type="button" data-fin="save"${FIN.busy?" disabled":""}>${FIN.busy?"Saving…":"Save 2027 financials"}</button></div>`}
+  return `<div class="panel quick" style="display:block;margin-bottom:16px"><div class="head" style="margin-bottom:8px"><div><h3 style="margin:0">Upload 2027 financials</h3><p class="muted" style="margin:2px 0 0;font-size:.88rem">One row per state with the columns <b>State, Discounts, Credits, Expenses, Unique customers</b>. WV rows go under PA. Gross and registrations come from the forecast rows. These totals show on the Overview tab for 2027. Columns you leave out keep their current value.</p></div></div>
+  <div class="toolbar"><label class="upbtn" for="fin-file">${FIN.file?"Change file":"Choose CSV file"}<input type="file" id="fin-file" accept=".csv,text/csv" hidden></label>${FIN.file?`<span class="muted" style="font-size:.85rem">${esc(FIN.file)}</span>`:""}${FIN.rows?`<button type="button" data-fin="preview">Preview</button>`:""}<button type="button" data-fin="close">Close</button></div>
+  ${FIN.msg?`<p class="${/^Saved/.test(FIN.msg)?"":"err-msg"}" style="margin:8px 0 0">${esc(FIN.msg)}</p>`:""}${prev}</div>`;
+}
+
 const fcuGuess=f=>{f=String(f||"").toLowerCase();return /pennsylvania|\bpa\b/.test(f)?"PA":/new york|\bny\b/.test(f)?"NY":/new jersey|\bnj\b/.test(f)?"NJ":/new england/.test(f)?"NE":/west virginia|\bwv\b/.test(f)?"PA":""};
 const fcKey=s=>String(s||"").toLowerCase().replace(/\s*\(\)\s*$/,"").replace(/\s*\((pa|wv|ny|nj|ne) (allocation|forecast)\)\s*$/,"").replace(/^2027\s+/,"").replace(/[^a-z0-9]/g,"");
 const FC_ALIAS={pasummeridharrisburg:"pasummerid",pasummeridlancaster:"paopengameeast",pasummeridpittsburgharea:"paopengamewest",pafallgames:"pafallopengame"};
@@ -843,7 +903,7 @@ function fcuPanel(){
 
 function vForecast(){
   const all=fcRows(), meta=S.fc27meta||{};
-  if(!all.length)return fcuPanel()+`<div class="head"><div><h2>2027 Forecast</h2><p>${waiting("events")?"Loading the forecast…":"No forecast loaded yet. Send Claude the PA Dashboard forecast CSV to load it."}</p></div></div>`;
+  if(!all.length)return fcuPanel()+finPanel()+`<div class="head"><div><h2>2027 Forecast</h2><p>${waiting("events")?"Loading the forecast…":"No forecast loaded yet. Send Claude the PA Dashboard forecast CSV to load it."}</p></div></div>`;
   const F={b:UI.fcBrand||"",m:UI.fcMonth||"",s:REG_OK(UI.fcState||""),st:UI.fcStatus||""};
   const rAll=all.filter(r=>regMatch(r.state,F.s));
   let list=rAll;
@@ -852,7 +912,7 @@ function vForecast(){
   if(F.st==="booked")list=list.filter(r=>r.booked);else if(F.st==="open")list=list.filter(r=>!r.booked);else if(F.st==="overdue")list=list.filter(fcOverdue);else if(F.st==="new")list=list.filter(r=>!r.lyEvent);
   const kd=(meta.keyDates||[]).filter(k=>{const m=String(k.name||"").match(/\((PA|WV|NY|NJ|NE)\)$/);return (m?m[1]:"PA")===F.s});
   const lm=meta["landmines"+F.s]||[];
-  const T=fcSum(list), filtered=!!(F.b||F.m!==""||F.st);
+  const T=fcSum(list), filtered=!!(F.b||F.m!==""||F.st);const FT=totals(fc27Events().filter(e=>list.some(r=>"fc:"+r.id===e.id)));
   const s26=totals(seasonEvents("2026").filter(e=>regMatch(e.state,F.s)));
   const months=[...new Set(rAll.map(fcMonIdx))].filter(i=>i<12).sort((a,b)=>a-b);
   const states=[...new Set(all.map(r=>r.state).filter(Boolean))];
@@ -886,7 +946,7 @@ function vForecast(){
       </div></td></tr>`}
   });
   const fl=[F.b&&F.b,F.m!==""&&FC_MONL[+F.m],F.s&&REG_NAME(F.s),F.st&&({booked:"Booked",open:"Not booked",overdue:"Overdue to book",new:"New for 2027"})[F.st]].filter(Boolean);
-  return fcuPanel()+`<div class="head"><div><h2>2027 Forecast</h2><p>Forecasted participants and registration dollars for every 2027 event, compared with the same event in 2026. Click an event to see the details. Actuals fill in as 2027 events are linked.</p></div>
+  return fcuPanel()+finPanel()+`<div class="head"><div><h2>2027 Forecast</h2><p>Forecasted participants and registration dollars for every 2027 event, compared with the same event in 2026. Click an event to see the details. Actuals fill in as 2027 events are linked.</p></div>
     <div class="toolbar">${selHTML("fc-brand",F.b,[["","All brands"]].concat(FC_BRANDS.filter(b=>rAll.some(r=>r.brand===b))),"Event brand")}${selHTML("fc-month",F.m,[["","All months"]].concat(months.map(i=>[String(i),FC_MONL[i]])),"Month")}${selHTML("fc-state",F.s,REG_OPTS,"Region / state")}${selHTML("fc-status",F.st,[["","All events"],["booked","Booked"],["open","Not booked"],["overdue","Overdue to book"],["new","New for 2027"]],"Status")}<button type="button" data-fcu="open"${canWrite&&db?"":" disabled"}>⬆ Upload forecast sheet</button><button class="primary" data-add="fc27"${canWrite&&db?"":" disabled"}>+ Add event</button></div></div>
    ${fl.length?`<div class="filt-on"><span>Showing: ${esc(fl.join(" · "))} (${T.n} of ${all.length} events)</span><button type="button" class="small" data-fcclear="1">Clear filters</button></div>`:""}
    ${dupBanner("fc",dupSets(rAll,fcDupKey,fcKeepScore),REG_NAME(F.s)+" 2027 forecast")}
@@ -894,6 +954,7 @@ function vForecast(){
     ${kpi("Forecast events",num(T.n),`${T.booked} booked on website · ${T.n-T.lyn} new for 2027`)}
     ${kpi("Forecast participants",num(T.p),vsLine(T.p,T.lyp,s26.regs,num))}
     ${kpi("Forecast registration $",money(T.t),vsLine(T.t,T.lyt,s26.gross,money))}
+    ${kpi("Net after discounts & credits",money(FT.rev),`${money(FT.disc+FT.cred)} discounts & credits · ${FT.events} unlinked`)}
     ${kpi("Forecast avg / registration",T.p?"$"+(T.t/T.p).toFixed(2):"—",T.lyp?`2026 same events: $${(T.lyt/T.lyp).toFixed(2)}`:"")}
     ${kpi("Actual participants",num(T.ap),T.linked?`${T.p?Math.round(T.ap/T.p*100):0}% of forecast · ${T.linked} events linked`:"No 2027 events linked yet")}
     ${kpi("Actual registration $",money(T.at),T.linked&&T.t?`${Math.round(T.at/T.t*100)}% of forecast`:"Fills in as events are linked")}
@@ -1592,6 +1653,7 @@ document.addEventListener("click",async e=>{
   {const aw=e.target.closest("[data-actwho]");if(aw){UI.actWho=aw.dataset.actwho;saveUI();render();return}}
   {const rb=e.target.closest("[data-rku]");if(rb){const a=rb.dataset.rku;if(a==="open"){RKU.open=true;RKU.msg=""}else if(a==="close"){Object.assign(RKU,{open:false,file:"",rows:null,plan:null,msg:""})}else if(a==="preview"){RKU.plan=rkuPlan();RKU.msg=""}else if(a==="save"){await rkuSave();return}render();return}}
   {const df=e.target.closest("[data-dupfix]");if(df){await dupFix(df.dataset.dupfix);return}}
+  {const fb2=e.target.closest("[data-fin]");if(fb2){const a=fb2.dataset.fin;if(a==="open"){FIN.open=true;FIN.msg=""}else if(a==="close"){Object.assign(FIN,{open:false,file:"",rows:null,plan:null,msg:""})}else if(a==="preview"){FIN.plan=finPlan();FIN.msg=""}else if(a==="save"){await finSave();return}render();return}}
   {const kb=e.target.closest("[data-kpu]");if(kb){const a=kb.dataset.kpu;if(a==="open"){KPU.open=true;KPU.msg=""}else if(a==="close"){Object.assign(KPU,{open:false,file:"",rows:null,plan:null,msg:""})}else if(a==="preview"){KPU.plan=kpuPlan();KPU.msg=""}else if(a==="save"){await kpuSave();return}render();return}}
   {const fb=e.target.closest("[data-fcu]");if(fb){const a=fb.dataset.fcu;if(a==="open"){FCU.open=true;FCU.msg=""}else if(a==="close"){Object.assign(FCU,{open:false,file:"",rows:null,plan:null,msg:""})}else if(a==="preview"){FCU.plan=fcuPlan();FCU.msg=""}else if(a==="save"){await fcuSave();return}render();return}}
   {const ed=e.target.closest("[data-tnedit]");if(ed&&UI.profile){UI.toolEdit=UI.profile+":"+ed.dataset.tnedit;UI.tnDraft=null;render();setTimeout(()=>{const t=document.getElementById("tn-input");if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}},60);return}
@@ -1677,7 +1739,7 @@ document.addEventListener("click",async e=>{
     try{await saveVideos(p,vids);if(v&&v.id&&assetsNS){try{await assetsNS.delete(v.id)}catch(x){}}}catch(x){upState.msg="Couldn't remove that video. Try again.";upState.err=true;render()}return}
   const nf=t.closest("[data-notesfor]");if(nf){e.stopPropagation();UI.ntPlayer=nf.dataset.notesfor;UI.ntScout="";UI.ntFollow=false;try{history.replaceState(null,"","#scouting")}catch(x){}setTab("scouting");window.scrollTo(0,0);return}
   if(t.closest("select,input,button:not([data-edit])"))return;
-  const ed=t.closest("[data-edit]");if(ed){const r=byId(ed.dataset.edit,ed.dataset.id);if(r)openForm(ed.dataset.edit,r)}
+  const ed=t.closest("[data-edit]");if(ed){let col=ed.dataset.edit,id=ed.dataset.id;if(String(id).indexOf("fc:")===0){col="fc27";id=id.slice(3)}const r=byId(col,id);if(r)openForm(col,r)}
 });
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="acc-help"){UI.accHelp=e.target.open;saveUI()}},true);
 document.addEventListener("keydown",e=>{if(e.key==="Enter"){const tr=e.target.closest&&e.target.closest("tr[data-edit]");if(tr&&e.target===tr){const r=byId(tr.dataset.edit,tr.dataset.id);if(r)openForm(tr.dataset.edit,r)}}});
@@ -1694,6 +1756,7 @@ document.addEventListener("change",async e=>{
   if(id==="fcu-file"&&t.files&&t.files[0]){const f=t.files[0];try{FCU.rows=parseCSV(await f.text());FCU.file=f.name;FCU.home=fcuGuess(f.name);FCU.plan=null;FCU.msg=""}catch(x){FCU.msg="Couldn't read that file."}render();return}
   if(id==="rku-file"&&t.files&&t.files[0]){const f=t.files[0];try{RKU.rows=parseCSV(await f.text());RKU.file=f.name;const g=rkuGuess(f.name);RKU.cls=g.cls;RKU.st=g.st;RKU.plan=null;RKU.msg=""}catch(x){RKU.msg="Couldn't read that file."}render();return}
   if(id==="rku-cls"||id==="rku-st"){RKU[id==="rku-cls"?"cls":"st"]=t.value;RKU.plan=null;render();return}
+  if(id==="fin-file"&&t.files&&t.files[0]){const f=t.files[0];try{FIN.rows=parseCSV(await f.text());FIN.file=f.name;FIN.plan=null;FIN.msg=""}catch(x){FIN.msg="Couldn't read that file."}render();return}
   if(id==="kpu-file"&&t.files&&t.files[0]){const f=t.files[0];try{KPU.rows=parseCSV(await f.text());KPU.file=f.name;KPU.home=kpuGuess(f.name,KPU.rows);KPU.plan=null;KPU.msg=""}catch(x){KPU.msg="Couldn't read that file."}render();return}
   if(id==="kpu-home"){KPU.home=t.value;KPU.plan=null;render();return}
   if(id==="fcu-home"){FCU.home=t.value;FCU.plan=null;render();return}
