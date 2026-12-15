@@ -701,7 +701,7 @@ async function dupFix(kind){if(!db)return;let ops=[];
   catch(x){alert("Couldn't remove duplicates: "+(x.message||x))}render()}
 
 function vOverview(){
-  const ov=REG_OK(UI.ovRegion||""), ev=seasonEvents(UI.season).filter(e=>regMatch(e.state,ov)), F27=UI.season==="2027"&&!ev.length?fin27Totals(ov):null, T=F27||totals(ev), KA=S.kpi||{}, ss=String(UI.season), stK=st=>st==="PA"?KA[ss]:KA[ss+"-"+st.toLowerCase()];
+  const ov=REG_OK(UI.ovRegion||""), ev=seasonEvents(UI.season).filter(e=>regMatch(e.state,ov)).concat(String(UI.season)==="2027"?fc27Events().filter(e=>regMatch(e.state,ov)):[]), T=totals(ev), KA=S.kpi||{}, ss=String(UI.season), stK=st=>st==="PA"?KA[ss]:KA[ss+"-"+st.toLowerCase()];
   const K=stK(ov)||{};
   const kpi=(lab,val,sub)=>`<div class="kpi"><div class="lab">${lab}</div><div class="val">${val}</div><div class="sub">${sub||"&nbsp;"}</div></div>`;
   const td=todayISO();
@@ -711,11 +711,11 @@ function vOverview(){
   const budgeted=ev.filter(e=>calc(e).hasBudget);
   const bRows=budgeted.sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(e=>{const c=calc(e);const v=c.actual?c.net-c.bNet:null;
     return `<tr class="click" data-edit="events" data-id="${esc(e.id)}"><td class="name">${esc(e.name)}${sampleChip(e)}<span class="sub">${fmtDate(e.date)}</span></td><td class="num">${money(c.bNet)}</td><td class="num">${c.actual?money(c.net):"—"}</td><td class="num ${v==null?"":v>=0?"var-pos":"var-neg"}">${v==null?"—":(v>=0?"+":"")+money(v)}</td></tr>`}).join("");
-  return kpuPanel()+`<div class="head"><div><h2>${esc(UI.season)} Season KPIs${ov?` <span class="chip acc" style="font-size:.75rem;vertical-align:middle">${esc(REG_NAME(ov))}</span>`:""}</h2><p>${ov?`${esc(REG_NAME(ov))} events only. `:""}${F27?"Forecast totals from the 2027 Forecast tab. Discounts, credits and expenses come from the 2027 financials upload.":"Totals from every event with registration data this season, including upcoming events with registrations to date. Canceled events are excluded."}</p></div>
+  return kpuPanel()+`<div class="head"><div><h2>${esc(UI.season)} Season KPIs${ov?` <span class="chip acc" style="font-size:.75rem;vertical-align:middle">${esc(REG_NAME(ov))}</span>`:""}</h2><p>${ov?`${esc(REG_NAME(ov))} events only. `:""}${String(UI.season)==="2027"?"2027 includes forecast events not yet linked to actuals, using the 2027 financials upload. ":""}Totals from every event with registration data this season, including upcoming events with registrations to date. Canceled events are excluded.</p></div>
     <div class="toolbar">${selHTML("ov-season",UI.season,seasons(),"Season")}${selHTML("ov-region",ov,REG_OPTS,"Region / state")}<button type="button" data-kpu="open"${canWrite&&db?"":" disabled"}>⬆ Upload actuals CSV</button></div></div>
-  ${dupBanner("ev",dupSets(ev,evDupKey,evKeepScore),REG_NAME(ov)+" "+UI.season)}
+  ${dupBanner("ev",dupSets(ev.filter(e=>!e.fc),evDupKey,evKeepScore),REG_NAME(ov)+" "+UI.season)}
   <div class="kpis">
-   ${kpi("Events",num(T.events),F27?"2027 forecast":`${T.paid} paid · ${T.scout} scout days`)}
+   ${kpi("Events",num(T.events),`${T.paid} paid · ${T.scout} scout days`)}
    ${kpi("Registrations",num(T.regs),`${T.events?num(T.regs/T.events):0} per event`)}
    ${kpi("Gross revenue",money(T.gross),"")}
    ${kpi("Discounts",money(-T.disc),T.gross?`${(T.disc/T.gross*100).toFixed(2)}% of gross`:"")}
@@ -740,7 +740,7 @@ function vOverview(){
 
 function vEvents(){
   const evSt=REG_OK(UI.evState||"PA");
-  let list=S.events.filter(e=>(UI.evSeason==="all"||String(e.season)===UI.evSeason)&&regMatch(e.state,evSt));
+  let list=S.events.filter(e=>(UI.evSeason==="all"||String(e.season)===UI.evSeason)&&regMatch(e.state,evSt)).concat(fc27Events().filter(e=>(UI.evSeason==="all"||UI.evSeason==="2027")&&regMatch(e.state,evSt)));
   if(UI.evType)list=list.filter(e=>(e.type||"Other")===UI.evType);
   list.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   const mKey=e=>(e.date||"").slice(0,7), mLabel=k=>k?new Date(k+"-15T12:00:00").toLocaleDateString("en-US",{month:"long",year:"numeric"}):"No date";
@@ -752,7 +752,7 @@ function vEvents(){
   const rows=list.map(e=>{const c=calc(e);const dp=c.gross?c.disc/c.gross*100:null;
     let hdr="";if(!selM&&mKey(e)!==lastM){lastM=mKey(e);const ml=list.filter(x=>mKey(x)===lastM&&x.status!=="Canceled"),mt=totals(ml);
       hdr=`<tr class="mhead"><td colspan="13"><b>${esc(mLabel(lastM))}</b><span>${ml.length} event${ml.length===1?"":"s"} · ${num(mt.regs)} reg. · ${money(mt.rev)} net</span></td></tr>`}
-    return hdr+`<tr class="click" data-edit="events" data-id="${esc(e.id)}"><td class="name" style="min-width:220px">${esc(e.name)}${sampleChip(e)}<span class="sub">${esc([e.state,e.venue].filter(Boolean).join(" · "))}</span></td><td style="white-space:nowrap">${fmtDate(e.date)}</td><td>${typeChip(e.type)}</td><td>${statusChip(e.status)}</td>
+    return hdr+`<tr class="click" data-edit="events" data-id="${esc(e.id)}"><td class="name" style="min-width:220px">${esc(e.name)}${sampleChip(e)}${e.fc?' <span class="chip acc">Forecast</span>':""}<span class="sub">${esc([e.state,e.venue].filter(Boolean).join(" · "))}</span></td><td style="white-space:nowrap">${fmtDate(e.date)}</td><td>${typeChip(e.type)}</td><td>${statusChip(e.status)}</td>
     <td class="num">${c.actual?num(c.regs):"—"}${has(e.checkedIn)?`<span class="sub">${num(n(e.checkedIn))} in</span>`:""}</td>
     <td class="num">${c.actual?money(c.gross):"—"}</td><td class="num">${c.disc?money(-c.disc):"—"}${dp!=null&&c.disc?`<span class="sub">${dp.toFixed(1)}%</span>`:""}</td><td class="num">${c.cred?money(-c.cred):"—"}</td>
     <td class="num"><b>${c.actual?money(c.revenue):"—"}</b></td><td class="num">${c.actual&&c.regs?money(c.revenue/c.regs):"—"}</td>
@@ -798,12 +798,20 @@ function finPlan(){
   if(!rows.length)return{err:"No rows matched PA, NY, NJ or New England. WV rows belong under PA."};
   return{rows};
 }
-function fin27Totals(ov){
-  const rows=fcRows().filter(r=>regMatch(r.state,ov));
-  if(!rows.length)return null;
-  const K=(S.kpi||{})["2027"+(ov==="PA"?"":"-"+ov.toLowerCase())]||{};
-  const gross=rows.reduce((a,r)=>a+fcTotal(r),0), disc=n(K.forecastDiscounts), cred=n(K.forecastCredits), exp=n(K.forecastExpenses);
-  return{events:rows.length,regs:rows.reduce((a,r)=>a+n(r.players),0),gross,disc,cred,rev:gross-disc-cred,exp,paid:0,scout:0};
+function fin27Spread(H){
+  const K=(S.kpi||{})["2027"+(H==="PA"?"":"-"+H.toLowerCase())]||{};
+  const rows=fcRows().filter(r=>!r.eventId&&finState(r.state)===H);
+  const tot=rows.reduce((a,r)=>a+fcTotal(r),0), out={};
+  rows.forEach(r=>{const sh=tot?fcTotal(r)/tot:(rows.length?1/rows.length:0);out[r.id]={disc:n(K.forecastDiscounts)*sh,cred:n(K.forecastCredits)*sh,exp:n(K.forecastExpenses)*sh}});
+  return out;
+}
+/* Unlinked 2027 forecast rows as event-like rows, so Events, Overview and Forecast totals all use the same numbers */
+function fc27Events(){
+  const out=[];
+  ["PA","NY","NJ","NE"].forEach(H=>{const sp=fin27Spread(H);
+    fcRows().filter(r=>!r.eventId&&finState(r.state)===H).forEach(r=>{const s=sp[r.id]||{disc:0,cred:0,exp:0},g=fcTotal(r);
+      out.push({id:"fc:"+r.id,fc:true,name:r.name,date:r.date||"",state:r.state,season:2027,type:/scout/i.test(String(r.brand||""))?"Scout Day":"Showcase / ID",status:"Planned",actualPlayers:n(r.players),grossRevenue:g,discounts:s.disc,credits:s.cred,netRevenue:g-s.disc-s.cred,expVenue:s.exp})})});
+  return out;
 }
 async function finSave(){
   const P=FIN.plan;if(!P||P.err||!db)return;FIN.busy=true;render();const now=new Date().toISOString(),src=`2027 financials (${FIN.file})`;
@@ -904,7 +912,7 @@ function vForecast(){
   if(F.st==="booked")list=list.filter(r=>r.booked);else if(F.st==="open")list=list.filter(r=>!r.booked);else if(F.st==="overdue")list=list.filter(fcOverdue);else if(F.st==="new")list=list.filter(r=>!r.lyEvent);
   const kd=(meta.keyDates||[]).filter(k=>{const m=String(k.name||"").match(/\((PA|WV|NY|NJ|NE)\)$/);return (m?m[1]:"PA")===F.s});
   const lm=meta["landmines"+F.s]||[];
-  const T=fcSum(list), filtered=!!(F.b||F.m!==""||F.st);
+  const T=fcSum(list), filtered=!!(F.b||F.m!==""||F.st);const FT=totals(fc27Events().filter(e=>list.some(r=>"fc:"+r.id===e.id)));
   const s26=totals(seasonEvents("2026").filter(e=>regMatch(e.state,F.s)));
   const months=[...new Set(rAll.map(fcMonIdx))].filter(i=>i<12).sort((a,b)=>a-b);
   const states=[...new Set(all.map(r=>r.state).filter(Boolean))];
@@ -946,6 +954,7 @@ function vForecast(){
     ${kpi("Forecast events",num(T.n),`${T.booked} booked on website · ${T.n-T.lyn} new for 2027`)}
     ${kpi("Forecast participants",num(T.p),vsLine(T.p,T.lyp,s26.regs,num))}
     ${kpi("Forecast registration $",money(T.t),vsLine(T.t,T.lyt,s26.gross,money))}
+    ${kpi("Net after discounts & credits",money(FT.rev),`${money(FT.disc+FT.cred)} discounts & credits · ${FT.events} unlinked`)}
     ${kpi("Forecast avg / registration",T.p?"$"+(T.t/T.p).toFixed(2):"—",T.lyp?`2026 same events: $${(T.lyt/T.lyp).toFixed(2)}`:"")}
     ${kpi("Actual participants",num(T.ap),T.linked?`${T.p?Math.round(T.ap/T.p*100):0}% of forecast · ${T.linked} events linked`:"No 2027 events linked yet")}
     ${kpi("Actual registration $",money(T.at),T.linked&&T.t?`${Math.round(T.at/T.t*100)}% of forecast`:"Fills in as events are linked")}
@@ -1730,7 +1739,7 @@ document.addEventListener("click",async e=>{
     try{await saveVideos(p,vids);if(v&&v.id&&assetsNS){try{await assetsNS.delete(v.id)}catch(x){}}}catch(x){upState.msg="Couldn't remove that video. Try again.";upState.err=true;render()}return}
   const nf=t.closest("[data-notesfor]");if(nf){e.stopPropagation();UI.ntPlayer=nf.dataset.notesfor;UI.ntScout="";UI.ntFollow=false;try{history.replaceState(null,"","#scouting")}catch(x){}setTab("scouting");window.scrollTo(0,0);return}
   if(t.closest("select,input,button:not([data-edit])"))return;
-  const ed=t.closest("[data-edit]");if(ed){const r=byId(ed.dataset.edit,ed.dataset.id);if(r)openForm(ed.dataset.edit,r)}
+  const ed=t.closest("[data-edit]");if(ed){let col=ed.dataset.edit,id=ed.dataset.id;if(String(id).indexOf("fc:")===0){col="fc27";id=id.slice(3)}const r=byId(col,id);if(r)openForm(col,r)}
 });
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="acc-help"){UI.accHelp=e.target.open;saveUI()}},true);
 document.addEventListener("keydown",e=>{if(e.key==="Enter"){const tr=e.target.closest&&e.target.closest("tr[data-edit]");if(tr&&e.target===tr){const r=byId(tr.dataset.edit,tr.dataset.id);if(r)openForm(tr.dataset.edit,r)}}});
