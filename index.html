@@ -653,13 +653,17 @@ function kpuPlan(){
   return{H,yr,kpi,sheet,updated,added,kept,notOnSheet,T}}
 async function kpuSave(){
   const P=KPU.plan;if(!P||P.err||!db)return;KPU.busy=true;render();const now=new Date().toISOString(),src=`${REG_NAME(P.H)} KPI sheet (${KPU.file})`,td=todayISO();
-  const ops=[];const fcUsed=new Set();const linkFc=(ops,name,st,id)=>{if(+P.yr!==2027)return;const k=fcKey(name);const r=(S.fc27||[]).find(x=>!x.removed&&!x.eventId&&!fcUsed.has(x.id)&&finState(x.state)===finState(st)&&fcKey(x.name)===k);if(r){fcUsed.add(r.id);ops.push(["settings",r.id,{eventId:id}])}};const typ=n=>/scout day/i.test(n)?"Scout Day":/games|all-star/i.test(n)?"Games":"Showcase / ID";
-  P.updated.forEach(({e,s,keepMoney})=>{const d={actualPlayers:s.regs,source:src,updatedAt:now};if(!keepMoney)Object.assign(d,{grossRevenue:s.gross,discounts:s.disc,credits:s.cred,netRevenue:s.net});if(s.date<=td&&e.status!=="Canceled")d.status="Completed";ops.push(["events",e.id,d]);linkFc(ops,e.name,e.state,e.id)});
+  const ops=[];const fcUsed=new Set();const linkFc=(ops,name,st,id,date)=>{if(+P.yr!==2027)return;const k=fcKey(name);const open=(S.fc27||[]).filter(x=>!x.removed&&!x.eventId&&!fcUsed.has(x.id)&&finState(x.state)===finState(st));
+  let r=open.find(x=>fcKey(x.name)===k);
+  if(!r)r=open.find(x=>{const f=fcKey(x.name);return f.length>=6&&k.includes(f)});
+  if(!r&&date){const same=open.filter(x=>x.date===date);if(same.length===1)r=same[0]}
+  if(r){fcUsed.add(r.id);ops.push(["settings",r.id,{eventId:id}])}};const typ=n=>/scout day/i.test(n)?"Scout Day":/games|all-star/i.test(n)?"Games":"Showcase / ID";
+  P.updated.forEach(({e,s,keepMoney})=>{const d={actualPlayers:s.regs,source:src,updatedAt:now};if(!keepMoney)Object.assign(d,{grossRevenue:s.gross,discounts:s.disc,credits:s.cred,netRevenue:s.net});if(s.date<=td&&e.status!=="Canceled")d.status="Completed";ops.push(["events",e.id,d]);linkFc(ops,e.name,e.state,e.id,e.date)});
   const taken=new Set(S.events.map(e=>e.id));
   P.added.forEach(({s})=>{const NEN=[["CT",/connecticut|\bct\b/i],["RI",/rhode island|\bri\b|\buri\b/i],["NH",/new hampshire|\bnh\b/i],["ME",/maine\b|\bme\b/i],["VT",/vermont|\bvt\b/i],["MA",/massachusetts|\bma\b|boston/i]];const st=P.H==="PA"&&/\bWV\b|west virginia/i.test(s.name)?"WV":P.H==="NE"?((NEN.find(([,r])=>r.test(s.name))||["NE"])[0]):P.H;let id=`ev${P.yr.slice(2)}-${P.H.toLowerCase()}-`+cSlug(s.name.replace(/^20\d\d\s+/,""));while(taken.has(id))id+="-2";taken.add(id);
     const status=s.date<=td?"Completed":"Registration open";
     ops.push(["events",id,{name:s.name,date:s.date,season:+P.yr,state:st,type:typ(s.name),status,actualPlayers:s.regs,grossRevenue:s.gross,discounts:s.disc,credits:s.cred,netRevenue:s.net,source:src,createdAt:now}]);
-    ops.push(["schedule",id,{name:s.name,date:s.date,season:+P.yr,state:st,status,venue:""}]);linkFc(ops,s.name,st,id)});
+    ops.push(["schedule",id,{name:s.name,date:s.date,season:+P.yr,state:st,status,venue:""}]);linkFc(ops,s.name,st,id,s.date)});
   if(P.kpi)ops.push(["settings","kpi-"+P.yr+(P.H==="PA"?"":"-"+P.H.toLowerCase()),P.kpi]);
   try{if(db.batch){for(let k=0;k<ops.length;k+=400){const b=db.batch();ops.slice(k,k+400).forEach(([c,id,d])=>b.set(db.collection(c).doc(id),d,{merge:true}));await b.commit()}}
     else{for(const [c,id,d] of ops)await db.collection(c).doc(id).set(d,{merge:true})}
