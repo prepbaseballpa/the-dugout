@@ -632,6 +632,7 @@ function totals(list){const T={events:list.length,regs:0,gross:0,disc:0,cred:0,r
 const KPU={open:false,file:"",rows:null,home:"",plan:null,msg:"",busy:false};
 const kpuGuess=(f,R)=>{const a=String(f||"").toLowerCase()+" "+String(((R||[])[3]||[])[0]||"").toLowerCase();return /new york/.test(a)?"NY":/new jersey/.test(a)?"NJ":/new england/.test(a)?"NE":/pennsylvania|west virginia/.test(a)?"PA":/\bny\b/.test(a)?"NY":/\bnj\b/.test(a)?"NJ":/\bpa\b/.test(a)?"PA":""};
 const kpuKey=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+const kpuDate=v=>{const t=String(v||"").trim();const m=t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return `${m[3]}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`;if(/^\d{5}$/.test(t))return new Date(Date.UTC(1899,11,30)+(+t)*86400000).toISOString().slice(0,10);return null};
 function kpuPlan(){
   const H=KPU.home,R=KPU.rows||[],M=v=>{const x=parseFloat(String(v||"").replace(/[$,\s]/g,""));return isFinite(x)?x:null};
   const yr=((String((R[0]||[]).join(" ")).match(/(20\d\d)\s*KPI/)||[])[1])||String(UI.season||"2026");
@@ -640,9 +641,9 @@ function kpuPlan(){
   const sumRow=R.find((r,i)=>i<hi&&String(r[0]||"").trim()&&M(r[2])!=null);
   const kpi=sumRow?{season:+yr,state:H,source:`${REG_NAME(H)} KPI sheet (${KPU.file})`,reportedEvents:M(sumRow[1]),reportedRegistrations:M(sumRow[2]),reportedGross:M(sumRow[3]),reportedDiscounts:Math.abs(M(sumRow[4])||0),reportedCredits:Math.abs(M(sumRow[6])||0),reportedNet:M(sumRow[7]),uniqueCustomers:M(sumRow[9])}:null;
   const seen={},sheet=[];
-  R.slice(hi+1).forEach(r=>{const name=String(r[1]||"").trim();if(!name)return;const m=String(r[0]||"").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return;
+  R.slice(hi+1).forEach(r=>{const name=String(r[1]||"").trim();if(!name)return;const ds=kpuDate(r[0]);if(!ds)return;
     const base=kpuKey(name);seen[base]=(seen[base]||0)+1;const nm=seen[base]>1?`${name} (${seen[base]})`:name;
-    sheet.push({name:nm,date:`${m[3]}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`,regs:M(r[2])||0,gross:M(r[3])||0,disc:Math.abs(M(r[4])||0),cred:Math.abs(M(r[6])||0),net:M(r[7])||0})});
+    sheet.push({name:nm,date:ds,regs:M(r[2])||0,gross:M(r[3])||0,disc:Math.abs(M(r[4])||0),cred:Math.abs(M(r[6])||0),net:M(r[7])||0})});
   const live=S.events.filter(e=>String(e.season)===yr&&finState(e.state)===H),used=new Set();
   const find=(s,withDate)=>live.find(e=>!used.has(e.id)&&kpuKey(e.name)===kpuKey(s.name)&&(!withDate||e.date===s.date));
   const updated=[],added=[],kept=[];
